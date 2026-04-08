@@ -1,0 +1,56 @@
+### lcharity API 測試文件 (REST Client)
+# 建議搭配 VSCode 套件 "REST Client" (humao.rest-client) 進行測試
+
+@baseUrl = http://localhost:3000/api
+
+###
+# 1. 取得物資需求列表
+GET {{baseUrl}}/materials
+Content-Type: application/json
+
+###
+# 2. 發起資金捐款 (信用卡)
+POST {{baseUrl}}/donations
+Content-Type: application/json
+
+{
+  "amount": 2000,
+  "identityType": "INDIVIDUAL",
+  "name": "測試人員",
+  "taxId": "A123456789",
+  "phone": "0911222333",
+  "email": "test@example.com",
+  "address": "台北市信義區",
+  "paymentMethod": "CREDIT_CARD",
+  "needReceipt": true,
+  "recurring": false
+}
+
+###
+# 3. 發起資金捐款 (Line Pay)
+POST {{baseUrl}}/donations
+Content-Type: application/json
+
+{
+  "amount": 500,
+  "identityType": "ANONYMOUS",
+  "name": "無名氏",
+  "phone": "0911222333",
+  "email": "test@example.com",
+  "paymentMethod": "LINE_PAY",
+  "needReceipt": false,
+  "recurring": false
+}
+
+###
+# 4. 提交物資捐贈意願
+POST {{baseUrl}}/materials/donations
+Content-Type: application/json
+
+{
+  "requestId": "m1",
+  "quantity": 5,
+  "donorName": "愛心人士",
+  "phone": "0988777666",
+  "email": "donor@example.com"
+}
