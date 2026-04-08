@@ -1,0 +1,9 @@
+# Changelog
+
+所有對此專案的重要變更都將記錄於此檔案中。
+
+## [2026-04-08]
+
+### 新增 (Added)
+- docs: [lcharity] 建立專案任務板 (`TODO.md`) 與變更日誌 (`CHANGELOG.md`) `[Done]`
+- feat: [lcharity] 實作前端捐款表單與資料庫架構 `[Done]`
