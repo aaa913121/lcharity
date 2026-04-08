@@ -89,7 +89,8 @@ export default function MaterialRequestList() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
       {MOCK_REQUESTS.map((req) => {
-        const progressPercentage = Math.min(100, Math.round((req.current_qty / req.target_qty) * 100));
+        const progressPercentage = Math.round((req.current_qty / req.target_qty) * 100);
+        const progressValue = Math.min(100, progressPercentage);
         const isCompleted = req.current_qty >= req.target_qty;
 
         return (
@@ -155,7 +156,6 @@ export default function MaterialRequestList() {
                       <Input 
                         type="number" 
                         min="1" 
-                        max={selectedItem ? selectedItem.target_qty - selectedItem.current_qty : 999}
                         {...field} 
                         onChange={(e) => field.onChange(Number(e.target.value))}
                       />
