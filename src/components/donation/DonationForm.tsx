@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
+import { processDonation } from "@/app/actions/donate";
 import {
   Form,
   FormControl,
@@ -31,8 +32,8 @@ const formSchema = z.object({
   email: z.string().email({ message: "請輸入有效的電子信箱" }),
   address: z.string().optional(),
   paymentMethod: z.enum(["CREDIT_CARD", "VIRTUAL_ATM", "LINE_PAY", "OFFLINE_TRANSFER"]),
-  needReceipt: z.boolean().default(true),
-  recurring: z.boolean().default(false),
+  needReceipt: z.boolean(),
+  recurring: z.boolean(),
 }).superRefine((data, ctx) => {
   if (data.identityType === "INDIVIDUAL" && !data.taxId && data.needReceipt) {
     ctx.addIssue({
@@ -61,6 +62,7 @@ const PRESET_AMOUNTS = [500, 1000, 3000, 5000];
 
 export default function DonationForm() {
   const [isCustomAmount, setIsCustomAmount] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -82,14 +84,28 @@ export default function DonationForm() {
   const watchIdentityType = form.watch("identityType");
   const watchAmount = form.watch("amount");
 
-  function onSubmit(values: z.infer<typeof formSchema>) {
-    // Override amount if custom is selected
-    if (isCustomAmount && values.customAmount) {
-      values.amount = values.customAmount;
+  async function onSubmit(values: z.infer<typeof formSchema>) {
+    setIsSubmitting(true);
+    try {
+      // Override amount if custom is selected
+      if (isCustomAmount && values.customAmount) {
+        values.amount = values.customAmount;
+      }
+      
+      const result = await processDonation(values);
+      
+      if (result.success) {
+        alert("捐款訂單已建立！訂單編號：" + result.donationId + "\n即將導向金流服務...");
+        // TODO: 導向金流付款頁面
+      } else {
+        alert("建立捐款訂單失敗：" + result.error);
+      }
+    } catch (error) {
+      console.error(error);
+      alert("系統發生非預期的錯誤，請稍後再試。");
+    } finally {
+      setIsSubmitting(false);
     }
-    console.log(values);
-    alert(JSON.stringify(values, null, 2));
-    // 這裡後續會發送 API 到後端產生訂單並呼叫金流
   }
 
   return (
@@ -344,8 +360,8 @@ export default function DonationForm() {
               />
             </div>
 
-            <Button type="submit" className="w-full text-lg h-12">
-              前往付款 NT$ {isCustomAmount ? form.watch("customAmount") || 0 : watchAmount}
+            <Button type="submit" className="w-full text-lg h-12" disabled={isSubmitting}>
+              {isSubmitting ? "處理中..." : `前往付款 NT$ ${isCustomAmount ? form.watch("customAmount") || 0 : watchAmount}`}
             </Button>
 
           </form>
