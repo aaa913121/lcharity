@@ -5,6 +5,7 @@
 ## [2026-04-08]
 
 ### 新增 (Added)
+- feat: [lcharity] 實作通用金流介面 (Abstract Payment Service)，支援 LinePay、ECPay、NewebPay 架構 `[Done]`
 - feat: [lcharity] 串接 Supabase 後端 API，實作捐款表單資料寫入 `[Done]`
 - docs: [lcharity] 建立專案任務板 (`TODO.md`) 與變更日誌 (`CHANGELOG.md`) `[Done]`
 - feat: [lcharity] 實作前端捐款表單與資料庫架構 `[Done]`

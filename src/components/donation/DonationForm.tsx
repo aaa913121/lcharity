@@ -95,8 +95,25 @@ export default function DonationForm() {
       const result = await processDonation(values);
       
       if (result.success) {
-        alert("捐款訂單已建立！訂單編號：" + result.donationId + "\n即將導向金流服務...");
-        // TODO: 導向金流付款頁面
+        if (result.paymentData) {
+          if (result.paymentData.formHtml) {
+            // ECPay or NewebPay: create a temporary div, set innerHTML to the form, and let the script run
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = result.paymentData.formHtml;
+            document.body.appendChild(tempDiv);
+            
+            // The script tag inside innerHTML won't execute automatically, we need to find the form and submit it
+            const form = tempDiv.querySelector('form');
+            if (form) {
+              form.submit();
+            }
+          } else if (result.paymentData.paymentUrl) {
+            // Line Pay: redirect to URL
+            window.location.href = result.paymentData.paymentUrl;
+          }
+        } else if (values.paymentMethod === "OFFLINE_TRANSFER") {
+           alert("捐款訂單已建立！訂單編號：" + result.donationId + "\n請留意您的信箱以獲取匯款帳號。");
+        }
       } else {
         alert("建立捐款訂單失敗：" + result.error);
       }

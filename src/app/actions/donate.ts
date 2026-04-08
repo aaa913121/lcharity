@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@supabase/supabase-js";
+import { getPaymentProvider, PaymentGatewayType } from "@/lib/payment/factory";
 
 // Initialize Supabase client for server-side
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "";
@@ -72,8 +73,35 @@ export async function processDonation(data: any) {
       return { success: false, error: "無法建立捐款紀錄" };
     }
 
-    // 3. 回傳建立成功的捐款 ID
-    return { success: true, donationId: donation.id };
+    // 3. 呼叫金流服務初始化付款
+    let gateway: PaymentGatewayType = "ECPAY"; // Default
+    if (data.paymentMethod === "LINE_PAY") {
+      gateway = "LINEPAY";
+    } else if (data.paymentMethod === "CREDIT_CARD") {
+      gateway = "ECPAY"; // 可透過環境變數切換 ECPAY 或 NEWEBPAY
+    } else if (data.paymentMethod === "VIRTUAL_ATM") {
+      gateway = "ECPAY";
+    }
+
+    // 實體匯款不需呼叫金流
+    let paymentData = null;
+    if (data.paymentMethod !== "OFFLINE_TRANSFER") {
+      const provider = getPaymentProvider(gateway);
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+      paymentData = await provider.createPayment({
+        donationId: donation.id,
+        amount: data.amount,
+        productName: "財團法人數位捐獻平台 - 公益捐款",
+        returnUrl: `${appUrl}/payment/callback`,
+      });
+
+      if (!paymentData.success) {
+         return { success: false, error: "初始化金流服務失敗：" + paymentData.error };
+      }
+    }
+
+    // 4. 回傳建立成功的捐款 ID 與金流資料
+    return { success: true, donationId: donation.id, paymentData };
   } catch (error) {
     console.error("Server Action 例外錯誤:", error);
     return { success: false, error: "系統發生非預期錯誤" };
