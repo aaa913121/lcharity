@@ -60,7 +60,7 @@ const formSchema = z.object({
 
 const PRESET_AMOUNTS = [500, 1000, 3000, 5000];
 
-export default function DonationForm() {
+export default function DonationForm({ defaultCampaignId, hideRecurring = false }: { defaultCampaignId?: string, hideRecurring?: boolean }) {
   const [isCustomAmount, setIsCustomAmount] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -92,7 +92,12 @@ export default function DonationForm() {
         values.amount = values.customAmount;
       }
       
-      const result = await processDonation(values);
+      const payload = {
+        ...values,
+        campaignId: defaultCampaignId,
+      };
+
+      const result = await processDonation(payload);
       
       if (result.success) {
         if (result.paymentData) {
@@ -113,6 +118,10 @@ export default function DonationForm() {
           }
         } else if (values.paymentMethod === "OFFLINE_TRANSFER") {
            alert("捐款訂單已建立！訂單編號：" + result.donationId + "\n請留意您的信箱以獲取匯款帳號。");
+           window.location.href = "/profile"; // Navigate back to profile or a success page
+        } else {
+           alert("捐款訂單已建立！訂單編號：" + result.donationId);
+           window.location.href = "/profile"; // Default success redirect
         }
       } else {
         alert("建立捐款訂單失敗：" + result.error);
@@ -141,12 +150,14 @@ export default function DonationForm() {
             <div className="space-y-4">
               <h3 className="text-lg font-semibold border-b pb-2">1. 選擇捐款方案</h3>
               
-              <Tabs defaultValue="onetime" className="w-full" onValueChange={(v) => form.setValue('recurring', v === 'recurring')}>
-                <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="onetime">單筆捐款</TabsTrigger>
-                  <TabsTrigger value="recurring">定期定額 (每月)</TabsTrigger>
-                </TabsList>
-              </Tabs>
+              {!hideRecurring && (
+                <Tabs defaultValue="onetime" className="w-full" onValueChange={(v) => form.setValue('recurring', v === 'recurring')}>
+                  <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="onetime">單筆捐款</TabsTrigger>
+                    <TabsTrigger value="recurring">定期定額 (每月)</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              )}
 
               <FormField
                 control={form.control}
@@ -365,7 +376,7 @@ export default function DonationForm() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="CREDIT_CARD">信用卡 (支援單次/定期定額)</SelectItem>
+                        <SelectItem value="CREDIT_CARD">信用卡 {hideRecurring ? "(單次捐款)" : "(支援單次/定期定額)"}</SelectItem>
                         <SelectItem value="LINE_PAY">Line Pay</SelectItem>
                         <SelectItem value="VIRTUAL_ATM">ATM 虛擬帳號</SelectItem>
                         <SelectItem value="OFFLINE_TRANSFER">實體銀行匯款 (需上傳憑證)</SelectItem>

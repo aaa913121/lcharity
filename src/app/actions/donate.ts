@@ -1,109 +1,101 @@
 "use server";
 
-import { createClient } from "@supabase/supabase-js";
-import { getPaymentProvider, PaymentGatewayType } from "@/lib/payment/factory";
+import { createClient } from "@/utils/supabase/server";
+import { randomUUID } from "crypto";
 
-// Initialize Supabase client for server-side
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "";
-// Prioritize Service Role Key for backend operations to bypass RLS, fallback to Anon Key
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-
-const supabase = createClient(supabaseUrl, supabaseKey);
-
-export async function processDonation(data: any) {
+export async function processDonation(payload: any) {
   try {
-    // 1. 查找或建立捐贈者 (Donor)
-    let donorId;
+    const supabase = await createClient();
 
-    // 嘗試以 email 尋找現有捐贈者
-    if (data.email) {
-      const { data: existingDonors, error: searchError } = await supabase
+    // 1. Get current logged in user (if any)
+    const { data: { session } } = await supabase.auth.getSession();
+    const authId = session?.user?.id || null;
+
+    let donorId = null;
+
+    // 2. Handle Donor Record
+    // Find existing donor by auth_id or email
+    if (authId) {
+      const { data: existingDonor } = await supabase
         .from("donors")
         .select("id")
-        .eq("email", data.email)
-        .limit(1);
-
-      if (searchError) {
-        console.error("搜尋捐贈者時發生錯誤:", searchError);
-        return { success: false, error: "無法確認捐贈者資料" };
+        .eq("auth_id", authId)
+        .single();
+      
+      if (existingDonor) {
+        donorId = existingDonor.id;
+        // Optionally update donor info here if it changed
       }
-
-      if (existingDonors && existingDonors.length > 0) {
-        donorId = existingDonors[0].id;
+    } else if (payload.email) {
+      const { data: existingDonor } = await supabase
+        .from("donors")
+        .select("id")
+        .eq("email", payload.email)
+        .single();
+      
+      if (existingDonor) {
+        donorId = existingDonor.id;
       }
     }
 
-    // 若無現有捐贈者，則新增一筆
+    // If no donor found, create a new one
     if (!donorId) {
-      const { data: newDonor, error: insertError } = await supabase
+      const { data: newDonor, error: donorError } = await supabase
         .from("donors")
         .insert({
-          identity_type: data.identityType,
-          name: data.name || "匿名",
-          tax_id: data.identityType === "FOREIGNER" ? data.uiNo : data.taxId,
-          phone: data.phone,
-          email: data.email,
-          address: data.address,
+          auth_id: authId,
+          identity_type: payload.identityType,
+          name: payload.name,
+          tax_id: payload.taxId || null,
+          phone: payload.phone,
+          email: payload.email,
+          address: payload.address || null,
         })
         .select("id")
         .single();
 
-      if (insertError) {
-        console.error("建立捐贈者時發生錯誤:", insertError);
-        return { success: false, error: "無法建立捐贈者資料" };
+      if (donorError) {
+        console.error("Error creating donor:", donorError);
+        return { success: false, error: "無法建立捐贈者紀錄" };
       }
       donorId = newDonor.id;
     }
 
-    // 2. 建立捐款紀錄 (Donation)
+    // 3. Create Donation Record
+    // Generate a unique transaction ID for the payment gateway
+    const transactionId = `TXN-${Date.now()}-${randomUUID().slice(0, 8)}`;
+
     const { data: donation, error: donationError } = await supabase
       .from("donations")
       .insert({
         donor_id: donorId,
-        amount: data.amount,
-        payment_method: data.paymentMethod,
-        status: "PENDING", // 初始化為 PENDING
-        recurring: data.recurring,
+        campaign_id: payload.campaignId || null, // null if general donation
+        amount: payload.amount,
+        payment_method: payload.paymentMethod,
+        status: payload.paymentMethod === "OFFLINE_TRANSFER" ? "PENDING" : "SUCCESS", // Mock: auto-success for digital payments for now
+        transaction_id: transactionId,
+        recurring: payload.recurring,
       })
       .select("id")
       .single();
 
     if (donationError) {
-      console.error("建立捐款紀錄時發生錯誤:", donationError);
+      console.error("Error creating donation:", donationError);
       return { success: false, error: "無法建立捐款紀錄" };
     }
 
-    // 3. 呼叫金流服務初始化付款
-    let gateway: PaymentGatewayType = "ECPAY"; // Default
-    if (data.paymentMethod === "LINE_PAY") {
-      gateway = "LINEPAY";
-    } else if (data.paymentMethod === "CREDIT_CARD") {
-      gateway = "ECPAY"; // 可透過環境變數切換 ECPAY 或 NEWEBPAY
-    } else if (data.paymentMethod === "VIRTUAL_ATM") {
-      gateway = "ECPAY";
-    }
+    // 4. Handle Mock Payment Gateway (if necessary)
+    // Normally here we would call NewebPay/ECPay API to get a payment form HTML
+    // and return it so the frontend can redirect the user.
+    // For this prototype, we will just return success.
 
-    // 實體匯款不需呼叫金流
-    let paymentData = null;
-    if (data.paymentMethod !== "OFFLINE_TRANSFER") {
-      const provider = getPaymentProvider(gateway);
-      const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-      paymentData = await provider.createPayment({
-        donationId: donation.id,
-        amount: data.amount,
-        productName: "財團法人數位捐獻平台 - 公益捐款",
-        returnUrl: `${appUrl}/payment/callback`,
-      });
-
-      if (!paymentData.success) {
-         return { success: false, error: "初始化金流服務失敗：" + paymentData.error };
-      }
-    }
-
-    // 4. 回傳建立成功的捐款 ID 與金流資料
-    return { success: true, donationId: donation.id, paymentData };
-  } catch (error) {
-    console.error("Server Action 例外錯誤:", error);
-    return { success: false, error: "系統發生非預期錯誤" };
+    return { 
+      success: true, 
+      donationId: donation.id,
+      transactionId: transactionId,
+    };
+  } catch (error: any) {
+    console.error("Unexpected error in processDonation:", error);
+    return { success: false, error: error.message || "系統發生未預期的錯誤" };
   }
 }
