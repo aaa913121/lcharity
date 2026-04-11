@@ -4,70 +4,118 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from '@/utils/supabase/client'
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Heart, Smartphone } from "lucide-react"
+import { Heart } from "lucide-react"
 
 export default function LoginPage() {
   const supabase = createClient()
   const router = useRouter()
   
+  const [countryCode, setCountryCode] = useState("+886")
   const [phone, setPhone] = useState("")
+  const [phoneError, setPhoneError] = useState("")
   const [otp, setOtp] = useState("")
   const [step, setStep] = useState<"PHONE" | "OTP">("PHONE")
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleOAuthLogin = async (provider: 'google' | 'line') => {
+  const handleOAuthLogin = async (provider: string) => {
     await supabase.auth.signInWithOAuth({
-      provider: provider,
+      provider: provider as any,
       options: {
         redirectTo: `${window.location.origin}/auth/callback?next=/profile`,
       },
     })
   }
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!phone) return
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let val = e.target.value.replace(/\D/g, '')
+    if (countryCode === "+886") {
+      // 台灣手機號碼最多 10 碼
+      if (val.length > 10) val = val.slice(0, 10)
+    }
+    setPhone(val)
+    if (phoneError) setPhoneError("")
+  }
+
+  const handleSendOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    setPhoneError("")
     
-    // 台灣手機號碼加上 +886 國碼
-    const formattedPhone = phone.startsWith('0') ? `+886${phone.substring(1)}` : phone;
+    if (!phone) {
+      setPhoneError("請輸入手機號碼")
+      return
+    }
+
+    const cleanPhone = phone.replace(/\D/g, '')
+    
+    if (countryCode === "+886") {
+      // 驗證台灣手機號碼格式 (允許 09xx 或 9xx)
+      const phoneRegex = /^(09\d{8}|9\d{8})$/
+      if (!phoneRegex.test(cleanPhone)) {
+        setPhoneError(`字數錯誤或格式不符，請輸入完整的台灣手機號碼 (目前輸入 ${cleanPhone.length} 碼)`)
+        return
+      }
+    } else {
+       if (cleanPhone.length < 5) {
+         setPhoneError("字數過短，請輸入有效的手機號碼")
+         return
+       }
+    }
+
+    // 格式化為 E.164
+    const formattedPhone = countryCode === "+886" && cleanPhone.startsWith('0') 
+      ? `+886${cleanPhone.substring(1)}` 
+      : `${countryCode}${cleanPhone}`;
 
     setIsLoading(true)
-    const { error } = await supabase.auth.signInWithOtp({
-      phone: formattedPhone,
-    })
-    
-    setIsLoading(false)
-    
-    if (error) {
-      alert("發送驗證碼失敗：" + error.message)
-    } else {
-      setStep("OTP")
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        phone: formattedPhone,
+      })
+      
+      setIsLoading(false)
+      
+      if (error) {
+        setPhoneError("發送驗證碼失敗：" + error.message)
+      } else {
+        setStep("OTP")
+      }
+    } catch (err) {
+      setIsLoading(false)
+      setPhoneError("系統發生未預期錯誤，請稍後再試")
     }
   }
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleVerifyOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
     if (!otp) return
     
-    const formattedPhone = phone.startsWith('0') ? `+886${phone.substring(1)}` : phone;
+    const cleanPhone = phone.replace(/\D/g, '')
+    const formattedPhone = countryCode === "+886" && cleanPhone.startsWith('0') 
+      ? `+886${cleanPhone.substring(1)}` 
+      : `${countryCode}${cleanPhone}`;
 
     setIsLoading(true)
-    const { data, error } = await supabase.auth.verifyOtp({
-      phone: formattedPhone,
-      token: otp,
-      type: 'sms',
-    })
-    
-    setIsLoading(false)
-    
-    if (error) {
-      alert("驗證失敗：" + error.message)
-    } else if (data.user) {
-      router.push("/profile")
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        phone: formattedPhone,
+        token: otp,
+        type: 'sms',
+      })
+      
+      setIsLoading(false)
+      
+      if (error) {
+        alert("驗證失敗：" + error.message)
+      } else if (data.user) {
+        router.push("/profile")
+      }
+    } catch (err) {
+      setIsLoading(false)
+      alert("驗證系統發生未預期錯誤，請稍後再試")
     }
   }
 
@@ -97,38 +145,70 @@ export default function LoginPage() {
               {/* 手機號碼登入 */}
               <TabsContent value="phone" className="mt-0">
                 {step === "PHONE" ? (
-                  <form onSubmit={handleSendOtp} className="space-y-4">
+                  <div className="space-y-4">
                     <div className="text-center mb-6">
                       <CardTitle className="text-xl">手機號碼註冊 / 登入</CardTitle>
                       <CardDescription className="mt-2">請輸入您的手機號碼，我們將發送簡訊驗證碼給您。首次登入即自動註冊。</CardDescription>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="phone">手機號碼</Label>
-                      <div className="relative">
-                        <Smartphone className="absolute left-3 top-3 h-5 w-5 text-gray-400" />
-                        <Input 
+                      <div className="flex gap-2">
+                        <div className="relative w-[130px]">
+                          <select
+                            className="w-full h-12 appearance-none rounded-lg border border-gray-300 bg-white px-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            value={countryCode}
+                            onChange={(e) => {
+                              setCountryCode(e.target.value)
+                              setPhone("")
+                              setPhoneError("")
+                            }}
+                          >
+                            <option value="+886">🇹🇼 台灣 (+886)</option>
+                            <option value="+852">🇭🇰 香港 (+852)</option>
+                            <option value="+853">🇲🇴 澳門 (+853)</option>
+                            <option value="+81">🇯🇵 日本 (+81)</option>
+                            <option value="+82">🇰🇷 韓國 (+82)</option>
+                            <option value="+65">🇸🇬 新加坡 (+65)</option>
+                            <option value="+60">🇲🇾 馬來西亞 (+60)</option>
+                            <option value="+1">🇺🇸 美/加 (+1)</option>
+                            <option value="+44">🇬🇧 英國 (+44)</option>
+                            <option value="+61">🇦🇺 澳洲 (+61)</option>
+                          </select>
+                          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-500">
+                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                          </div>
+                        </div>
+                        <input 
                           id="phone" 
                           type="tel" 
-                          placeholder="0912345678" 
-                          className="pl-10 h-12"
+                          placeholder={countryCode === "+886" ? "0912345678" : "輸入手機號碼"} 
+                          className={`flex-1 h-12 w-full rounded-lg border ${phoneError ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-gray-300 focus:border-primary focus:ring-primary/20'} bg-white px-3 text-base focus:outline-none focus:ring-2`}
                           value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          required
+                          onChange={handlePhoneChange}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              handleSendOtp()
+                            }
+                          }}
                         />
                       </div>
-                      <p className="text-xs text-gray-500 pt-2">
-                        注意：本機開發環境預設將 OTP 驗證碼印在終端機 (Terminal) 中，請留意後台日誌。
-                      </p>
+                      {phoneError && <p className="text-sm text-red-500 pt-1 font-medium">{phoneError}</p>}
+                      {process.env.NODE_ENV === 'development' && (
+                        <p className="text-xs text-gray-500 pt-2">
+                          注意：本機開發環境預設將 OTP 驗證碼印在終端機 (Terminal) 中，請留意後台日誌。
+                        </p>
+                      )}
                     </div>
-                    <Button type="submit" className="w-full h-12 text-lg" disabled={isLoading || !phone}>
+                    <Button type="button" onClick={handleSendOtp} className="w-full h-12 text-lg" disabled={isLoading}>
                       {isLoading ? "發送中..." : "取得驗證碼"}
                     </Button>
-                  </form>
+                  </div>
                 ) : (
-                  <form onSubmit={handleVerifyOtp} className="space-y-4">
+                  <div className="space-y-4">
                     <div className="text-center mb-6">
                       <CardTitle className="text-xl">輸入驗證碼</CardTitle>
-                      <CardDescription className="mt-2">已發送簡訊驗證碼至 {phone}</CardDescription>
+                      <CardDescription className="mt-2">已發送簡訊驗證碼至 {countryCode} {phone}</CardDescription>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="otp">驗證碼</Label>
@@ -139,17 +219,22 @@ export default function LoginPage() {
                         className="text-center tracking-[0.5em] text-lg h-12 font-mono"
                         maxLength={6}
                         value={otp}
-                        onChange={(e) => setOtp(e.target.value)}
-                        required
+                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            if (otp.length === 6) handleVerifyOtp()
+                          }
+                        }}
                       />
                     </div>
-                    <Button type="submit" className="w-full h-12 text-lg" disabled={isLoading || otp.length < 6}>
+                    <Button type="button" onClick={handleVerifyOtp} className="w-full h-12 text-lg" disabled={isLoading || otp.length < 6}>
                       {isLoading ? "驗證中..." : "確認登入"}
                     </Button>
                     <Button type="button" variant="ghost" className="w-full" onClick={() => setStep("PHONE")}>
                       回上一步修改號碼
                     </Button>
-                  </form>
+                  </div>
                 )}
               </TabsContent>
 

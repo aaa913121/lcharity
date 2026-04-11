@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Heart, Globe, DollarSign, LogOut, User, Users, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -10,6 +10,7 @@ import { User as SupabaseUser } from "@supabase/supabase-js";
 
 export function Header() {
   const pathname = usePathname();
+  const router = useRouter();
   const supabase = createClient();
   const [user, setUser] = useState<SupabaseUser | null>(null);
 
@@ -27,6 +28,8 @@ export function Header() {
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
+    router.push("/");
+    router.refresh();
   };
 
   return (

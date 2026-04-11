@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createClient } from "@/utils/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -30,6 +31,18 @@ const MOCK_MATERIALS = [
 
 export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState("history");
+  const [userPhone, setUserPhone] = useState<string | null>(null);
+  const supabase = createClient();
+
+  useEffect(() => {
+    const getUser = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        setUserPhone(user.phone || user.email || "善心人士");
+      }
+    };
+    getUser();
+  }, [supabase.auth]);
 
   return (
     <main className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
@@ -39,10 +52,10 @@ export default function ProfilePage() {
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-6 rounded-2xl shadow-sm border">
           <div className="flex items-center gap-4">
             <div className="h-16 w-16 bg-primary/10 text-primary rounded-full flex items-center justify-center text-2xl font-bold">
-              王
+              <User className="h-8 w-8" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">王大明，您好！</h1>
+              <h1 className="text-2xl font-bold text-gray-900">{userPhone ? `${userPhone}，您好！` : "您好！"}</h1>
               <p className="text-gray-500">感謝您與我們一同傳遞溫暖。您的愛心已幫助了許多人。</p>
             </div>
           </div>
@@ -170,7 +183,7 @@ export default function ProfilePage() {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="phone">聯絡電話</Label>
-                    <Input id="phone" defaultValue="0912345678" />
+                    <Input id="phone" defaultValue={userPhone || ""} />
                   </div>
                   <div className="space-y-2 md:col-span-2">
                     <Label htmlFor="address">通訊地址</Label>
