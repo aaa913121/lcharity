@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { createClient } from "@/utils/supabase/client";
+import { useState } from "react";
+import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -31,18 +31,8 @@ const MOCK_MATERIALS = [
 
 export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState("history");
-  const [userPhone, setUserPhone] = useState<string | null>(null);
-  const supabase = createClient();
-
-  useEffect(() => {
-    const getUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        setUserPhone(user.phone || user.email || "善心人士");
-      }
-    };
-    getUser();
-  }, [supabase.auth]);
+  const { data: session } = useSession();
+  const userPhone = session?.user?.email || "善心人士";
 
   return (
     <main className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">

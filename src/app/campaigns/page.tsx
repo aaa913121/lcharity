@@ -3,29 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { createClient } from "@/utils/supabase/server";
 
 export default async function CampaignsPage() {
-  const supabase = await createClient();
-  
-  // 獲取專案資料
-  const { data: campaigns, error } = await supabase
-    .from('campaigns')
-    .select('*')
-    .eq('is_active', true)
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    console.error("Error fetching campaigns:", error);
-  }
-
-  // 獲取所有專案的物資需求以判斷是否需要物資
-  const { data: materials } = await supabase
-    .from('material_requests')
-    .select('campaign_id')
-    .eq('is_active', true);
-
-  const campaignNeedsMaterials = new Set(materials?.map(m => m.campaign_id));
+  // 暫時使用假資料，因為我們已經移除了 Supabase
+  const campaigns: any[] = [];
+  const campaignNeedsMaterials = new Set();
 
   return (
     <main className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
@@ -98,8 +80,9 @@ export default async function CampaignsPage() {
           })}
           
           {(!campaigns || campaigns.length === 0) && (
-            <div className="col-span-full text-center py-12 text-gray-500">
-              目前尚無開放中的專案活動。
+            <div className="col-span-full text-center py-12 text-gray-500 bg-white rounded-lg shadow-sm border border-gray-200">
+              <p className="text-lg">目前尚無開放中的專案活動。</p>
+              <p className="text-sm mt-2 text-gray-400">（系統已切換至本機 PostgreSQL，請先在資料庫中建立專案）</p>
             </div>
           )}
         </div>

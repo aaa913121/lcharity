@@ -1,35 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Heart, Globe, DollarSign, LogOut, User, Users, UserPlus } from "lucide-react";
-import { useEffect, useState } from "react";
-import { createClient } from "@/utils/supabase/client";
-import { User as SupabaseUser } from "@supabase/supabase-js";
+import { useSession, signOut } from "next-auth/react";
 
 export function Header() {
   const pathname = usePathname();
-  const router = useRouter();
-  const supabase = createClient();
-  const [user, setUser] = useState<SupabaseUser | null>(null);
-
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-    });
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-    });
-
-    return () => subscription.unsubscribe();
-  }, [supabase.auth]);
+  const { data: session, status } = useSession();
+  const isAuthenticated = status === "authenticated";
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.push("/");
-    router.refresh();
+    await signOut({ callbackUrl: "/" });
   };
 
   return (
@@ -91,7 +74,7 @@ export function Header() {
             </nav>
           </div>
           <div className="flex items-center gap-4">
-            {user ? (
+            {isAuthenticated ? (
               <>
                 <Button asChild variant="outline" className="text-sm">
                   <Link href="/profile">
