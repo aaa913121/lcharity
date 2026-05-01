@@ -2,7 +2,7 @@
 
 台灣非營利組織的全方位數位捐獻平台，支援資金捐款、物資媒合與收據管理。
 
-> **開發狀態**：目前使用 Next.js 14 + Supabase 架構，規劃遷移至 **Laravel 12 API + Vue 3 SPA**（見 [MIGRATION.md](./MIGRATION.md)）。
+> **開發狀態**：專案架構已遷移至 **Laravel 12 API + Vue 3 SPA**。原 Next.js + Supabase 架構已作為參考封存。
 
 ---
 
@@ -19,19 +19,17 @@
 
 ---
 
-## 技術架構（現況）
+## 技術架構
 
 ```
-Next.js 14 (App Router)
-├── 前台  /campaigns /donate /materials /profile
-├── 後台  /admin
-├── API   /api/auth/[...nextauth]  /api/auth/register
-└── 中介層 middleware.ts (路由保護)
+lcharity/
+├── lcharity-api/      # Laravel 12 API Backend (Port 8000)
+└── lcharity-web/      # Vue 3 SPA Frontend (Port 5173)
 
-資料庫：PostgreSQL (Supabase hosted / 本地 Docker:5434)
-ORM：Prisma (NextAuth User model)
-驗證：NextAuth v4 — CredentialsProvider + JWT strategy
-UI：Tailwind CSS v4 + Shadcn UI (Radix UI)
+資料庫：PostgreSQL (本地 Docker:5434 或自建 5432)
+ORM：Eloquent ORM
+驗證：Laravel Sanctum (SPA Cookie 模式)
+UI：Tailwind CSS v4 + shadcn-vue
 ```
 
 ### 資料表關係
@@ -44,54 +42,69 @@ donations ──< receipts
 
 ---
 
-## 本地開發
+## 本地開發 (Local Deployment)
 
 ### 前置需求
-- Node.js 20+
-- Docker（啟動本地 PostgreSQL）
+- PHP 8.2+ & Composer
+- Node.js 20+ & npm
+- PostgreSQL (Docker 或本機安裝)
 
-### 步驟
+### 1. 啟動資料庫
+使用 Docker 啟動 PostgreSQL (Port 5434) 或是使用您本機的 PostgreSQL:
+```bash
+docker compose up -d
+```
+
+### 2. Laravel API 端設定
+開啟新的終端機，執行以下指令設定後端 API：
 
 ```bash
-# 1. Clone
-git clone https://github.com/aaa913121/lcharity.git
-cd lcharity
+# 進入 API 資料夾
+cd lcharity-api
 
-# 2. 安裝依賴
+# 安裝 PHP 依賴
+composer install
+
+# 複製並設定環境變數
+cp .env.example .env
+
+# 設定資料庫與 CORS 連線 (編輯 .env)
+# DB_CONNECTION=pgsql
+# DB_HOST=127.0.0.1
+# DB_PORT=5434   <-- 視您的 db port 而定 (Docker 預設 5434)
+# DB_DATABASE=lcharity_db
+# DB_USERNAME=myuser
+# DB_PASSWORD=mypassword
+# SESSION_DOMAIN=localhost
+# SANCTUM_STATEFUL_DOMAINS=localhost:5173
+
+# 產生金鑰
+php artisan key:generate
+
+# 執行資料庫遷移
+php artisan migrate:fresh
+
+# 啟動 API 伺服器 (預設會在 http://localhost:8000)
+php artisan serve
+```
+
+### 3. Vue SPA 端設定
+開啟另一個終端機，執行以下指令啟動前端：
+
+```bash
+# 進入前端資料夾
+cd lcharity-web
+
+# 安裝 Node 依賴
 npm install
 
-# 3. 環境變數
-cp .env.example .env.local
-# 填入以下欄位（見下方說明）
-
-# 4. 啟動資料庫
-docker compose up -d
-
-# 5. Prisma 遷移（NextAuth User 表）
-npx prisma migrate dev
-
-# 6. 啟動開發伺服器
+# 啟動開發伺服器 (預設會在 http://localhost:5173)
 npm run dev
 ```
 
-### 環境變數 (`.env.local`)
-
-```env
-# NextAuth
-NEXTAUTH_URL=http://localhost:3000
-NEXTAUTH_SECRET=your_random_secret_here   # openssl rand -base64 32
-
-# Supabase（業務資料表）
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-
-# PostgreSQL（本地 Prisma / NextAuth）
-DATABASE_URL=postgresql://myuser:mypassword@localhost:5434/lcharity_db
-
-# App
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-```
+### 系統登入與註冊測試
+前端伺服器啟動後，瀏覽器進入 `http://localhost:5173`。後端 API 路徑位於 `http://localhost:8000/api`。
+系統已經內建 `/api/register` 與 `/api/login` 供帳戶註冊與 SPA 登入驗證使用。
 
 ---
 
